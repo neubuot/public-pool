@@ -27,6 +27,14 @@ interface StratumListenerState {
     tls: boolean;
 }
 
+export interface StratumListenerStatus {
+    port: number;
+    tls: boolean;
+    listening: boolean;
+    /** closed on purpose by the overload protection */
+    paused: boolean;
+}
+
 const DEFAULT_BACKPRESSURE_CHECK_INTERVAL_MS = 5000;
 const DEFAULT_BACKPRESSURE_EVENT_LOOP_P95_MS = 2000;
 const DEFAULT_BACKPRESSURE_EVENT_LOOP_RESUME_P95_MS = 250;
@@ -91,6 +99,22 @@ export class StratumV1Service implements OnModuleInit {
 
         this.startBackpressureMonitor();
 
+    }
+
+    /** State of every configured stratum port, also of one that never came up (health check). */
+    public listenerStatus(): StratumListenerStatus[] {
+        if (process.env.MASTER == 'true') {
+            return [];
+        }
+        const expected = [{ port: this.getStratumPort(), tls: false }];
+        const tlsPort = this.getStratumTlsPort();
+        if (tlsPort > 0) {
+            expected.push({ port: tlsPort, tls: true });
+        }
+        return expected.map(({ port, tls }) => {
+            const listener = this.listeners.find(l => l.port === port && l.tls === tls);
+            return { port, tls, listening: listener?.server?.listening === true, paused: listener?.paused === true };
+        });
     }
 
     private startSocketServer(port: number) {

@@ -125,6 +125,25 @@ describe('StratumV1Service', () => {
         expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Resuming Stratum accepts'));
     });
 
+    it('should report every configured port with its state', () => {
+        process.env.MASTER = 'false';
+        process.env.STRATUM_PORT = '3333';
+        const originalTls = process.env.STRATUM_TLS_PORT;
+        process.env.STRATUM_TLS_PORT = '3443';
+
+        (service as any).listeners.push({ port: 3333, server: { listening: true }, paused: false, tls: false });
+        expect(service.listenerStatus()).toEqual([
+            { port: 3333, tls: false, listening: true, paused: false },
+            { port: 3443, tls: true, listening: false, paused: false }
+        ]);
+
+        (service as any).listeners[0].server = null;
+        (service as any).listeners[0].paused = true;
+        expect(service.listenerStatus()[0]).toEqual({ port: 3333, tls: false, listening: false, paused: true });
+
+        restoreEnv('STRATUM_TLS_PORT', originalTls);
+    });
+
     it('should cap listener connections and drop excess cluster connections', () => {
         process.env.STRATUM_MAX_CONNECTIONS_PER_LISTENER = '250';
         const server = {} as any;

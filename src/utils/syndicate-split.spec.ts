@@ -10,7 +10,7 @@ describe('splitReward', () => {
     });
 
     it('splits in proportion to the work and gives rounding dust to the largest member', () => {
-        const payouts = splitReward([{ address: 'a', work: 2 }, { address: 'b', work: 1 }], 1000, options);
+        const payouts = splitReward([{ address: 'a', work: 2 }, { address: 'b', work: 1 }], 1000, { minPayout: 0, maxMembers: 250 });
         expect(payouts.map(p => p.address)).toEqual(['a', 'b']);
         expect(payouts[0].amount + payouts[1].amount).toBe(1000);
         expect(payouts[1].amount).toBe(333);
@@ -39,6 +39,11 @@ describe('splitReward', () => {
     it('falls back to the largest member when nobody reaches the minimum', () => {
         const payouts = splitReward([{ address: 'a', work: 1 }, { address: 'b', work: 1 }], 100, { minPayout: 60, maxMembers: 10 });
         expect(payouts).toEqual([{ address: 'a', work: 1, percent: 1, amount: 100 }]);
+    });
+
+    it('ends when the whole reward is below the minimum payout', () => {
+        expect(splitReward([{ address: 'a', work: 2 }, { address: 'b', work: 1 }], 1000, options)).toEqual([{ address: 'a', work: 2, percent: 1, amount: 1000 }]);
+        expect(splitReward([{ address: 'a', work: 2 }], 1000, options)).toEqual([{ address: 'a', work: 2, percent: 1, amount: 1000 }]);
     });
 
     it('returns nothing without reward or members', () => {

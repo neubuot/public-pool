@@ -11,11 +11,14 @@ import { ClientStatisticsService } from './ORM/client-statistics/client-statisti
 import { ClientService } from './ORM/client/client.service';
 import { BitcoinRpcService } from './services/bitcoin-rpc.service';
 import { DoichainRpcService } from './services/doichain-rpc.service';
+import { StratumV1Service } from './services/stratum-v1.service';
 
 const DEFAULT_BITCOIN_PUBLIC_HEIGHT_URL = 'https://mempool.space/api/blocks/tip/height';
 const DEFAULT_DOICHAIN_PUBLIC_HEALTH_URL = 'https://doi-api.sendlabs.de/health';
 /** how far behind the public tip a node may be before the health check complains */
 const MAX_BLOCKS_BEHIND = 2;
+/** the stratum listeners open ten seconds after the start, stratum+ssl may wait for its certificate */
+const STRATUM_START_GRACE_MS = 60 * 1000;
 
 interface PublicHeightCacheEntry {
   value: number | null;
@@ -37,11 +40,13 @@ export class AppController {
     private readonly addressSettingsService: AddressSettingsService,
     private readonly doichainRpcService: DoichainRpcService,
     private readonly configService: ConfigService,
+    private readonly stratumV1Service: StratumV1Service,
   ) { }
 
   /**
    * Health for monitoring (Uptime Kuma keyword "ok":true, status.sh). ok only when both nodes answer,
-   * Bitcoin Core is synced and neither chain trails the public tip by more than MAX_BLOCKS_BEHIND.
+   * Bitcoin Core is synced, neither chain trails the public tip by more than MAX_BLOCKS_BEHIND and the
+   * stratum ports accept miners.
    */
   @Get('health')
   public async health(@Res({ passthrough: true }) reply: FastifyReply) {
@@ -104,6 +109,13 @@ export class AppController {
         }
       }
 
+      const stratum = this.stratumV1Service.listenerStatus();
+      if (Date.now() - this.uptime.getTime() > STRATUM_START_GRACE_MS) {
+        for (const listener of stratum.filter(l => !l.listening)) {
+          problems.push(`stratum port ${listener.port} ${listener.paused ? 'closed by overload protection' : 'not listening'}`);
+        }
+      }
+
       const userAgents = await this.clientService.getUserAgents();
       const pool = {
         miners: userAgents.reduce((acc, userAgent) => acc + parseInt(userAgent.count), 0),
@@ -116,6 +128,7 @@ export class AppController {
         time: new Date().toISOString(),
         bitcoin,
         doichain,
+        stratum,
         pool,
         problems
       };

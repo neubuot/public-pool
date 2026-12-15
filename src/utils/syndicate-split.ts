@@ -60,9 +60,9 @@ export function splitReward(weights: SyndicateWeight[], reward: number, options:
             return payouts;
         }
         if (kept.length === 0) {
-            // everything below the minimum: the largest contributor takes the whole reward
-            members = members.slice(0, 1);
-            continue;
+            // everything below the minimum: the largest contributor takes the whole reward, even when the
+            // reward itself is below it (splitting again would never end)
+            return [{ address: members[0].address, work: members[0].work, percent: 1, amount: reward }];
         }
         members = members.filter(m => kept.some(k => k.address === m.address));
     }

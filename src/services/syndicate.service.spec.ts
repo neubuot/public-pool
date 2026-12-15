@@ -68,6 +68,10 @@ function makeService(options: { config?: Record<string, string>, rpc?: Partial<a
 describe('SyndicateService', () => {
     const now = Date.parse('2026-11-02T20:00:00Z');
 
+    // the service asks for the last 24 hours, with the real clock these tests would only pass on that day
+    beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(now));
+    afterEach(() => jest.restoreAllMocks());
+
     it('is off without merged mining or when switched off', () => {
         expect(makeService({ config: { AUXPOW_ENABLED: 'false' } }).service.enabled).toBe(false);
         expect(makeService({ config: { SYNDICATE_ENABLED: 'false' } }).service.enabled).toBe(false);

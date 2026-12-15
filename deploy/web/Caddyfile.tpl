@@ -2,12 +2,32 @@
 %%ACME_EMAIL_LINE%%
 }
 
+# Suchmaschinen- und KI-Crawler: der Explorer hat praktisch unendlich viele Seiten, jede kostet eine Abfrage an
+# die Nodes oder mempool.space (siehe auch robots.txt)
+(no-crawlers) {
+    @crawler header_regexp User-Agent (?i)(bot/|bot;|crawler|spider|externalagent|externalhit|scanner)
+    respond @crawler "Der Explorer ist fuer Crawler gesperrt, siehe /robots.txt" 403
+}
+
 %%POOL_DOMAIN%% {
     # Ereignisstrom des Pools (Server-sent events): ungepuffert und unkomprimiert durchreichen
     handle /api/stats/events* {
         reverse_proxy pool:3334 {
             flush_interval -1
         }
+    }
+
+    handle /api/explorer/* {
+        import no-crawlers
+        encode zstd gzip
+        reverse_proxy pool:3334
+    }
+    handle /explorer* {
+        import no-crawlers
+        encode zstd gzip
+        root * /srv/ui
+        rewrite * /index.html
+        file_server
     }
 
     # Pool-API (NestJS, Präfix /api) im Docker-Netz

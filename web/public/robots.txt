@@ -1,0 +1,4 @@
+# Der Explorer hat praktisch unendlich viele Seiten, jede fragt die Nodes des Pools ab.
+User-agent: *
+Disallow: /explorer
+Disallow: /api/explorer/

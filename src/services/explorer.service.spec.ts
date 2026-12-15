@@ -61,6 +61,24 @@ describe('ExplorerService', () => {
         expect(doiRpc.mock.calls.length).toBe(calls);
     });
 
+    it('keeps only the short form of a huge mempool.space answer', async () => {
+        const { service } = build();
+        const address = 'bc1q4e0zx4afrmzqy2shuq9pypqky6junwwktzax9r';
+        const vout = Array.from({ length: 20_000 }, (_, n) => ({ value: n, scriptpubkey: 'a'.repeat(50), scriptpubkey_address: address }));
+        const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (url: any) => ({
+            ok: true, status: 200, json: async () => `${url}`.endsWith('/txs') ? [{ txid: HASH, vin: [], vout, status: {} }] : { chain_stats: {}, mempool_stats: {} }
+        }) as any);
+        try {
+            const info = await service.btcAddress(address);
+            expect(info.txs).toHaveLength(1);
+            expect((service as any).cache.weight).toBeLessThan(5000);
+            await service.btcAddress(address);
+            expect(fetchSpy).toHaveBeenCalledTimes(2);
+        } finally {
+            fetchSpy.mockRestore();
+        }
+    });
+
     it('turns an unknown block into a 404', async () => {
         const { service, doiRpc } = build();
         doiRpc.mockRejectedValue(new Error('Doichain RPC getblock: Block not found (code -5)'));

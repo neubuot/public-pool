@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { validate as validateBitcoinAddress } from 'bitcoin-address-validation';
 
 import { BlocksService } from '../ORM/blocks/blocks.service';
+import { BoundedCache } from '../utils/bounded-cache';
 import { BitcoinRpcService } from './bitcoin-rpc.service';
 import { DoichainRpcService } from './doichain-rpc.service';
 
@@ -121,7 +122,8 @@ export type SearchResult =
     | { type: 'tx', chain: Chain, txid: string }
     | { type: 'address', chain: Chain, address: string };
 
-interface CacheEntry { value: unknown; expires: number; }
+/** limits of the answer cache, in characters of JSON (parsed objects take a few times as much memory) */
+const CACHE_LIMITS = { maxEntries: 2000, maxWeight: 32 * 1024 * 1024, maxEntryWeight: 2 * 1024 * 1024 };
 
 function num(value: unknown): number | null {
     return typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -148,7 +150,7 @@ function outputAddress(scriptPubKey: any): string | null {
 @Injectable()
 export class ExplorerService {
 
-    private readonly cache = new Map<string, CacheEntry>();
+    private readonly cache = new BoundedCache(CACHE_LIMITS);
     private readonly mempoolApi: string;
     private scanQueue: Promise<unknown> = Promise.resolve();
 
@@ -651,17 +653,19 @@ export class ExplorerService {
         return run;
     }
 
+    /**
+     * Raw mempool.space answer, deliberately not cached: the transaction list of one address can exceed 10 MB.
+     * The callers cache the short form they build from it.
+     */
     private async mempool<T>(path: string): Promise<T> {
-        return this.cached(`mempool:${path}`, 60_000, async () => {
-            const response = await fetch(`${this.mempoolApi}${path}`, {
-                signal: AbortSignal.timeout(10000),
-                headers: { 'User-Agent': 'NerdPool/1.0', 'Accept': 'application/json' }
-            });
-            if (!response.ok) {
-                throw new Error(`mempool.space ${path}: HTTP ${response.status}`);
-            }
-            return await response.json() as T;
+        const response = await fetch(`${this.mempoolApi}${path}`, {
+            signal: AbortSignal.timeout(10000),
+            headers: { 'User-Agent': 'NerdPool/1.0', 'Accept': 'application/json' }
         });
+        if (!response.ok) {
+            throw new Error(`mempool.space ${path}: HTTP ${response.status}`);
+        }
+        return await response.json() as T;
     }
 
     private notFound(error: any, message: string): Error {
@@ -673,20 +677,12 @@ export class ExplorerService {
     }
 
     private async cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
-        const entry = this.cache.get(key);
-        if (entry != null && entry.expires > Date.now()) {
-            return entry.value as T;
+        const known = this.cache.get<T>(key);
+        if (known !== undefined) {
+            return known;
         }
         const value = await loader();
-        this.cache.set(key, { value, expires: Date.now() + ttlMs });
-        if (this.cache.size > 2000) {
-            const now = Date.now();
-            for (const [k, v] of this.cache) {
-                if (v.expires <= now) {
-                    this.cache.delete(k);
-                }
-            }
-        }
+        this.cache.set(key, value, ttlMs);
         return value;
     }
 }

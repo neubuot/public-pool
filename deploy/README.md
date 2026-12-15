@@ -195,6 +195,22 @@ hostworld voraus, den gibt es im Kundenmenü. Die Texte sind ein Entwurf für de
 - **Node-Reserven:** `BITCOIN_DBCACHE_MB` in `.env` während des Erstabgleichs auf 4000 setzen, danach wieder
   auf 1500 (`docker compose up -d` übernimmt die Änderung).
 
+### Miner kommen nicht auf den Pool, Website läuft
+
+Der Pool schließt beide Stratum-Ports selbst, wenn sein Prozess 2500 MB Speicher belegt oder zu träge reagiert
+(`Pausing Stratum accepts` im Log), und öffnet sie erst unter 2000 MB wieder (`Resuming Stratum accepts`).
+Bestehende Verbindungen laufen weiter, neue werden abgewiesen. `/api/health` meldet das seit 15.12.2026 als
+`stratum port 3333 closed by overload protection` mit HTTP 503, Uptime Kuma schlägt dann an. Sofortmaßnahme:
+`docker compose restart pool`. Grenzen: `STRATUM_BACKPRESSURE_RSS_MB` und `STRATUM_BACKPRESSURE_RESUME_RSS_MB`.
+
+Vorfall 13. bis 15.12.2026: Der Explorer hielt die Rohantworten von mempool.space im Speicher (eine Adresse bis
+über 10 MB) und räumte erst ab 2000 Einträgen auf. Der Speicher lief voll, der Prozess stürzte achtmal ab
+(Heap-Limit von Node bei 4 GB) und die Ports blieben zu. Wahrscheinlicher Auslöser sind Crawler, die den Explorer
+abgrasen (am 15.12. Reflectionbot und meta-externalagent, für den 13.12. fehlt das Zugriffslog). Seitdem hält `BoundedCache` (`src/utils/bounded-cache.ts`) höchstens 32 MB an Antworten,
+Rohantworten gar nicht mehr, und Caddy weist Crawler auf `/explorer` und `/api/explorer` mit 403 ab (dazu
+`robots.txt`). Die Zugriffe stehen im Log von `nerdpool-web`, `docker logs` kann bei beschädigten Logdateien
+vorzeitig enden, dann die Datei aus `docker inspect -f '{{.LogPath}}'` direkt lesen.
+
 ## Was vor dem öffentlichen Start noch fehlt
 
 - Test mit echten Bitaxe und NerdMinern über mehrere Tage (Version-Rolling, Vardiff, Reconnects)
