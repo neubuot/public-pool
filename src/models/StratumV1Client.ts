@@ -35,6 +35,8 @@ import { hashMeetsTarget } from './auxpow';
 import { SyndicateAuxBlock, SyndicateService } from '../services/syndicate.service';
 
 const TRUE_DIFF_ONE = 2.695953529101131e67;
+/** highest difficulty "d=" may ask for: far below the Doichain difficulty, above it found blocks would be lost */
+const MAX_REQUESTED_DIFFICULTY = 100_000_000;
 const BLOCKED_USER_AGENT_LOG_INTERVAL_MS = 60 * 1000;
 const VALIDATION_ERROR_LOG_INTERVAL_MS = 60 * 1000;
 
@@ -58,6 +60,10 @@ export class StratumV1Client {
     private stratumInitialized = false;
     private usedSuggestedDifficulty = false;
     private sessionDifficulty: number = 100000;
+    /** "d=" in the password: the session never goes below it, large rental rigs leave a pool that does */
+    private minimumDifficulty = 0;
+    /** the difficulty the miner was told last, null before the first message */
+    private announcedDifficulty: number | null = null;
 
     private entity: ClientEntity;
     private creatingEntity: Promise<void>;
@@ -268,8 +274,10 @@ export class StratumV1Client {
 
                 if (errors.length === 0) {
                     this.clientAuthorization = authorizationMessage;
-                    if (this.clientSuggestedDifficulty == null && this.clientAuthorization.startingDiff != null && this.clientAuthorization.startingDiff > this.sessionDifficulty) {
-                        this.sessionDifficulty = this.clientAuthorization.startingDiff;
+                    // only before the first job: later the miner would not learn about the new value
+                    if (this.clientAuthorization.startingDiff != null && this.stratumInitialized == false) {
+                        this.minimumDifficulty = Math.min(this.clientAuthorization.startingDiff, MAX_REQUESTED_DIFFICULTY);
+                        this.sessionDifficulty = this.atLeastMinimum(this.sessionDifficulty);
                     }
                     const success = await this.write(JSON.stringify(this.clientAuthorization.response()) + '\n');
                     if (!success) {
@@ -311,7 +319,8 @@ export class StratumV1Client {
                 if (errors.length === 0) {
 
                     this.clientSuggestedDifficulty = suggestDifficultyMessage;
-                    this.sessionDifficulty = suggestDifficultyMessage.suggestedDifficulty;
+                    this.sessionDifficulty = this.atLeastMinimum(suggestDifficultyMessage.suggestedDifficulty);
+                    this.announcedDifficulty = this.sessionDifficulty;
                     const success = await this.write(JSON.stringify(this.clientSuggestedDifficulty.response(this.sessionDifficulty)) + '\n');
                     if (!success) {
                         return;
@@ -408,12 +417,13 @@ export class StratumV1Client {
 
         switch (this.clientSubscription.userAgent) {
             case 'cpuminer': {
-                this.sessionDifficulty = 0.1;
+                this.sessionDifficulty = this.atLeastMinimum(0.1);
             }
         }
 
-        if (this.clientSuggestedDifficulty == null) {
+        if (this.announcedDifficulty !== this.sessionDifficulty) {
             //console.log(`Setting difficulty to ${this.sessionDifficulty}`)
+            this.announcedDifficulty = this.sessionDifficulty;
             const setDifficulty = JSON.stringify(new SuggestDifficulty().response(this.sessionDifficulty));
             const success = await this.write(setDifficulty + '\n');
             if (!success) {
@@ -818,21 +828,28 @@ export class StratumV1Client {
         }
     }
 
+    /** Raises a difficulty to the minimum the miner asked for with "d=" in the password. */
+    private atLeastMinimum(difficulty: number): number {
+        return Math.max(difficulty, this.minimumDifficulty);
+    }
+
     private async checkDifficulty() {
         // No job handed out yet (e.g. Bitcoin Core still syncing): nothing to measure. Without this guard the
         // difficulty would be lowered every minute for lack of shares and the first jobs would drown the pool.
         if (this.lastSentMiningJobTimestamp == null) {
             return;
         }
-        const targetDiff = this.statistics.getSuggestedDifficulty(this.sessionDifficulty);
-        if (targetDiff == null) {
+        const suggestedDiff = this.statistics.getSuggestedDifficulty(this.sessionDifficulty);
+        if (suggestedDiff == null) {
             return;
         }
+        const targetDiff = this.atLeastMinimum(suggestedDiff);
 
         if (targetDiff != this.sessionDifficulty) {
             //console.log(`Adjusting ${this.extraNonceAndSessionId} difficulty from ${this.sessionDifficulty} to ${targetDiff}`);
             const previousDifficulty = this.sessionDifficulty;
             this.sessionDifficulty = targetDiff;
+            this.announcedDifficulty = targetDiff;
             this.poolEventsService?.emit({
                 type: 'vardiff',
                 address: this.clientAuthorization?.address,

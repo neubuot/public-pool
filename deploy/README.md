@@ -63,6 +63,7 @@ gesamte Kette (rund 750 GB Traffic) und dauert 6 bis 24 Stunden.
 | Port | `3333` |
 | Benutzername | `<BTC-Adresse>.<Gerätename>` |
 | Passwort | `<DOI-Adresse>` (oder `doi=<DOI-Adresse>`, kombinierbar mit `d=<Difficulty>`) |
+| Mietminer | `<DOI-Adresse>,d=<Difficulty>`: Start-Difficulty und Untergrenze, Faustregel Hashrate in TH/s mal 3000 (1 PH/s: `d=3000000`), höchstens 100 Millionen. Ohne `d=` beginnt der Pool bei 100.000, ein 1-PH/s-Gerät von MiningRigRentals („diff > 1000000“) trennte sich am 18.12.2026 vermutlich deshalb 292 Mal direkt nach der Anmeldung |
 | Syndikat-Modus | `<DOI-Adresse>,syndicate` im Passwort oder `<BTC-Adresse>.<Gerätename>,syndicate` als Benutzername (DOI-Funde werden mit den Mitgliedern geteilt, siehe unten) |
 
 Ohne DOI-Adresse im Passwort geht die DOI-Belohnung an `DOICHAIN_DEFAULT_ADDRESS`. Das Dashboard unter

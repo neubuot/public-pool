@@ -17,7 +17,7 @@
   let worker = $state(saved.worker || 'bitaxe1');
   let btcOnly = $state(false);
   let syndicate = $state(saved.syndicate === '1');
-  let device = $state<'bitaxe' | 'nerdminer' | 'cgminer' | 'braiins'>('bitaxe');
+  let device = $state<'bitaxe' | 'nerdminer' | 'cgminer' | 'braiins' | 'rental'>('bitaxe');
 
   let doiCheck = $state<{ address: string, result: AddressCheck | null, pending: boolean }>({ address: '', result: null, pending: false });
   let miner = $state<MinerInfo | null>(null);
@@ -104,6 +104,7 @@
     device === 'bitaxe' ? ['home.bitaxe1', 'home.bitaxe2', 'home.bitaxe3']
     : device === 'nerdminer' ? ['home.nerd1', 'home.nerd2', 'home.nerd3']
     : device === 'cgminer' ? ['home.cg1', 'home.cg2', 'home.cg3']
+    : device === 'rental' ? ['home.rent1', 'home.rent2', 'home.rent3']
     : ['home.br1', 'home.br2', 'home.br3']
   );
   const typeLabel = (type: string | null | undefined) => type == null ? '' : type.toUpperCase();
@@ -186,18 +187,19 @@
           <button class="tab" class:active={device === 'nerdminer'} type="button" role="tab" aria-selected={device === 'nerdminer'} onclick={() => { device = 'nerdminer'; }}>{t('home.device.nerdminer')}</button>
           <button class="tab" class:active={device === 'cgminer'} type="button" role="tab" aria-selected={device === 'cgminer'} onclick={() => { device = 'cgminer'; }}>{t('home.device.cgminer')}</button>
           <button class="tab" class:active={device === 'braiins'} type="button" role="tab" aria-selected={device === 'braiins'} onclick={() => { device = 'braiins'; }}>{t('home.device.braiins')}</button>
+          <button class="tab" class:active={device === 'rental'} type="button" role="tab" aria-selected={device === 'rental'} onclick={() => { device = 'rental'; }}>{t('home.device.rental')}</button>
         </div>
         <div class="howto">
           <ol>
             {#each steps as key (key)}<li>{t(key)}</li>{/each}
           </ol>
           <div class="schema" aria-label={t('home.schema')}>
-            <div class="label" style="font-size: 10px">{device === 'bitaxe' ? 'AxeOS · Settings' : device === 'nerdminer' ? 'NerdMiner · Portal' : device === 'cgminer' ? 'cgminer · Pool 1' : 'Braiins OS · Pools'}</div>
+            <div class="label" style="font-size: 10px">{device === 'bitaxe' ? 'AxeOS · Settings' : device === 'nerdminer' ? 'NerdMiner · Portal' : device === 'cgminer' ? 'cgminer · Pool 1' : device === 'rental' ? t('home.rentSchema') : 'Braiins OS · Pools'}</div>
             <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 5px">
               <div><span>URL</span><span class="mono">{device === 'nerdminer' ? poolDomain : stratumUrl}</span></div>
               <div><span>Port</span><span class="mono">{stratumPort}</span></div>
               <div><span>User</span><span class="mono">{btcValid ? `${shortHash(btcTrim, 4, 3)}.${workerClean}` : 'bc1q….' + workerClean}</span></div>
-              <div><span>Password</span><span class="mono">{password ? (btcOnly ? 'x' : `${shortHash(doiTrim, 4, 4)}${syndicate ? ',syndicate' : ''}`) : 'dc1q…'}</span></div>
+              <div><span>Password</span><span class="mono">{password ? (btcOnly ? 'x' : `${shortHash(doiTrim, 4, 4)}${syndicate ? ',syndicate' : ''}${device === 'rental' ? ',d=3000000' : ''}`) : `dc1q…${device === 'rental' ? ',d=3000000' : ''}`}</span></div>
             </div>
           </div>
         </div>

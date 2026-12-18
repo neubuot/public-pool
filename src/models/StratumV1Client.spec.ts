@@ -316,6 +316,86 @@ describe('StratumV1Client', () => {
         expect(socket.write).toHaveBeenCalledWith(`{"id":null,"method":"mining.set_difficulty","params":[512]}\n`, expect.any(Function));
     });
 
+    describe('minimum difficulty from the password (d=)', () => {
+        const address = 'tb1qumezefzdeqqwn5zfvgdrhxjzc5ylr39uhuxcz4';
+        const authorize = (password: string) => emitMessage(JSON.stringify({ id: 3, method: 'mining.authorize', params: [`${address}.rig`, password] }));
+        const announced = () => (socket.write as jest.Mock).mock.calls.map(call => `${call[0]}`)
+            .filter(line => line.includes('mining.set_difficulty')).map(line => JSON.parse(line).params[0]);
+        const settle = () => new Promise(r => setTimeout(r, 20));
+        /** runs the minute check with a vardiff that proposes the given value */
+        const vardiff = async (proposal: number) => {
+            (client as any).statistics.getSuggestedDifficulty = () => proposal;
+            (client as any).lastSentMiningJobTimestamp = 1;
+            await (client as any).checkDifficulty();
+        };
+
+        beforeEach(() => {
+            jest.spyOn(socket, 'write').mockImplementation((data: any, callback?: any) => {
+                if (typeof callback === 'function') { callback(); }
+                return true;
+            });
+        });
+
+        it('starts with the requested value and never goes below it', async () => {
+            emitMessage(MockRecording1.MINING_SUBSCRIBE);
+            authorize('x,d=3000000');
+            await settle();
+            expect(announced()).toEqual([3000000]);
+            await vardiff(262144);
+            expect((client as any).sessionDifficulty).toBe(3000000);
+            expect(announced()).toEqual([3000000]);
+            await vardiff(8388608);
+            expect(announced()).toEqual([3000000, 8388608]);
+            await vardiff(262144);
+            expect(announced()).toEqual([3000000, 8388608, 3000000]);
+        });
+
+        it('beats a lower suggestion of the firmware, before or after the login', async () => {
+            emitMessage(MockRecording1.MINING_SUBSCRIBE);
+            emitMessage('{"id": 4, "method": "mining.suggest_difficulty", "params": [512]}');
+            await settle();
+            authorize('x,d=3000000');
+            await settle();
+            expect(announced()).toEqual([512, 3000000]);
+            (client as any).usedSuggestedDifficulty = false;
+            emitMessage('{"id": 5, "method": "mining.suggest_difficulty", "params": [1000]}');
+            await settle();
+            expect(announced()).toEqual([512, 3000000, 3000000]);
+        });
+
+        it('still lowers the difficulty freely without d=', async () => {
+            emitMessage(MockRecording1.MINING_SUBSCRIBE);
+            authorize('x');
+            await settle();
+            await vardiff(1024);
+            expect(announced()).toEqual([100000, 1024]);
+        });
+
+        it('caps an absurd request and keeps the usual start for small values', async () => {
+            emitMessage(MockRecording1.MINING_SUBSCRIBE);
+            authorize('x,d=999999999999');
+            await settle();
+            expect(announced()).toEqual([100000000]);
+        });
+
+        it('accepts the longest Doichain address with syndicate mode and a difficulty', async () => {
+            emitMessage(MockRecording1.MINING_SUBSCRIBE);
+            authorize(`dc1p${'q'.repeat(58)},syndicate,d=3000000`);
+            await settle();
+            expect(socket.write).toHaveBeenCalledWith('{"id":3,"error":null,"result":true}\n', expect.any(Function));
+            expect(announced()).toEqual([3000000]);
+        });
+
+        it('starts at the default when d= is below it', async () => {
+            emitMessage(MockRecording1.MINING_SUBSCRIBE);
+            authorize('x,d=2048');
+            await settle();
+            expect(announced()).toEqual([100000]);
+            await vardiff(512);
+            expect((client as any).sessionDifficulty).toBe(2048);
+        });
+    });
+
     it('should set difficulty', async () => {
         jest.spyOn(client as any, 'write').mockImplementation((data) => Promise.resolve(true));
 

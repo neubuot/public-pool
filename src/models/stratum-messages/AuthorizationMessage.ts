@@ -80,7 +80,8 @@ export class AuthorizationMessage extends StratumBaseMessage {
     @Transform(({ value, key, obj, type }) => {
         return obj.params[1];
     })
-    @MaxLength(64)
+    // a 62 character Doichain address plus ",syndicate,d=<difficulty>" has to fit
+    @MaxLength(128)
     @IsOptional()
     public password?: string;
 

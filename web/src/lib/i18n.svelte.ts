@@ -117,6 +117,11 @@ const de: Record<string, string> = {
     'home.br1': 'Braiins OS Weboberfläche, Bereich Pools öffnen.',
     'home.br2': 'Pool-Gruppe anlegen, URL mit Port, Benutzername und Passwort wie oben.',
     'home.br3': 'Speichern und den Pool aktivieren.',
+    'home.device.rental': 'Mietminer',
+    'home.rentSchema': 'Mietplattform · Pool',
+    'home.rent1': 'Auf der Mietplattform den Pool mit URL, Port und Benutzername von oben eintragen.',
+    'home.rent2': 'An das Passwort die Start-Schwierigkeit hängen: „,d=“ und dahinter die Hashrate in TH/s mal 3000. Für 1 PH/s ist das „,d=3000000“. Der Pool geht nie unter diesen Wert.',
+    'home.rent3': 'Ohne den Zusatz beginnt der Pool bei 100.000. Manche großen Mietminer verlangen mehr und trennen sich dann sofort wieder.',
     'home.schema': 'Einstellungen, schematisch',
     'home.btcOnlyPassword': 'x (kein Merged Mining)',
 
@@ -608,6 +613,11 @@ const en: Record<string, string> = {
     'home.br1': 'Open the Braiins OS web UI, Pools section.',
     'home.br2': 'Create a pool group, URL with port, username and password as above.',
     'home.br3': 'Save and enable the pool.',
+    'home.device.rental': 'Rented rig',
+    'home.rentSchema': 'Rental platform · Pool',
+    'home.rent1': 'On the rental platform, enter the pool with URL, port and username from above.',
+    'home.rent2': 'Append the starting difficulty to the password: “,d=” followed by the hash rate in TH/s times 3000. For 1 PH/s that is “,d=3000000”. The pool never goes below this value.',
+    'home.rent3': 'Without it the pool starts at 100,000. Some large rented rigs require more and disconnect right away.',
     'home.schema': 'Settings, schematic',
     'home.btcOnlyPassword': 'x (no merged mining)',
 
